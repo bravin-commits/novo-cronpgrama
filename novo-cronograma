@@ -1,0 +1,413 @@
+import { useState, useEffect } from "react";
+
+const TODAY   = "2026-04-27";
+const EXAM    = "2026-09-13";
+const PT_DAYS = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+const PT_MON  = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out"];
+
+// ─── helpers ──────────────────────────────────────────────────────────────────
+function toDate(s){ return new Date(s+"T12:00:00"); }
+function toStr(d){ return d.toISOString().split("T")[0]; }
+function addD(s,n){ const d=toDate(s); d.setDate(d.getDate()+n); return toStr(d); }
+function fmt(s){ const d=toDate(s); return `${String(d.getDate()).padStart(2,"0")}/${PT_MON[d.getMonth()]}`; }
+function dayName(s){ return PT_DAYS[toDate(s).getDay()]; }
+function daysLeft(s){ return Math.round((toDate(EXAM)-toDate(s))/86400000); }
+
+// ─── ALL UPCOMING CLASSES (new PDF weeks 16-26 + original weeks 27-35) ───────
+const CLASSES = [
+  // ── NEW PDF (Semanas 16-26) ──
+  { date:"2026-04-28", topic:"Artrite Idiopática + HAS e Crise Hipertensiva", wk:16 },
+  { date:"2026-04-30", topic:"Hérnia 1 + SARA e Ventilação Mecânica", wk:16 },
+  { date:"2026-05-05", topic:"IST em Ginecologia + LES / Sjogren", wk:17 },
+  { date:"2026-05-07", topic:"Intercorrências Gestacionais 3 (DHEG) + Hérnia 2", wk:17 },
+  { date:"2026-05-12", topic:"ICC + Miopatias Inflamatórias | Esclerodermia | DMTC | SAF", wk:18 },
+  { date:"2026-05-14", topic:"Tuberculose + Medidas de Saúde Coletiva 1", wk:18 },
+  { date:"2026-05-19", topic:"Vasculite + Suporte Nutricional / ACERTO", wk:19 },
+  { date:"2026-05-21", topic:"Febre Reumática + Gota + Diarreia Aguda + Desidratação Ped.", wk:19 },
+  { date:"2026-05-26", topic:"Intercorrências Gestacionais 4 (DM) + Osteoartrite / Artrite Séptica / Fibromialgia", wk:20 },
+  { date:"2026-05-27", topic:"Micoses Pulmonares + HIV 1", wk:20 },
+  { date:"2026-05-28", topic:"Diarreia Crônica e Desidratação Ped. + HIV 2", wk:20 },
+  { date:"2026-06-02", topic:"Cardiomiopatias e Pericardiopatias + PAC e Pneumonia Hospitalar", wk:21 },
+  { date:"2026-06-04", topic:"Doenças Exantemáticas + Medidas de Saúde Coletiva 2", wk:21 },
+  { date:"2026-06-09", topic:"ECG + Complicações de Pneumonias", wk:22 },
+  { date:"2026-06-11", topic:"Sepse e Choque Séptico + Endocardite Infecciosa / Meningites", wk:22 },
+  { date:"2026-06-16", topic:"Bradiarritmia e PCR + Piodermites | Osteomielite | ITU", wk:23 },
+  { date:"2026-06-17", topic:"Anestesiologia + Cirurgia Plástica / Úlceras de Pressão / Cicatrização", wk:23 },
+  { date:"2026-06-18", topic:"Intercorrências Gravídicas e Gemelaridade + Choque Hemodinâmico", wk:23 },
+  { date:"2026-06-23", topic:"Taquiarritmias + Síndromes Febris Aguda 1", wk:24 },
+  { date:"2026-06-25", topic:"Síndromes Febris Aguda 2 + Parasitoses Intestinais", wk:24 },
+  { date:"2026-06-30", topic:"Síndromes Febris-Ictéricas + Valvopatias e Hipertensão Pulmonar", wk:25 },
+  { date:"2026-07-02", topic:"Anemias 1 + Vigilância em Saúde 1", wk:25 },
+  { date:"2026-07-04", topic:"SIMULADO 2", isSim:true, wk:25 },
+  { date:"2026-07-07", topic:"Vitalidade Fetal e Puerpério + Síndrome Coronariana + Dislipidemia", wk:26 },
+  // ── ORIGINAL MEDPLUS (Semanas 26-35) ──
+  { date:"2026-07-09", topic:"DM (Diabetes Mellitus completo) + Anemias 2", wk:26 },
+  { date:"2026-07-14", topic:"Vigilância em Saúde 2 + Doença de Mama", wk:27 },
+  { date:"2026-07-16", topic:"Doenças da Suprarrenal + Anemias 3", wk:27 },
+  { date:"2026-07-21", topic:"Doenças da Tireoide + Câncer de Mama e Doenças do Ovário", wk:28 },
+  { date:"2026-07-23", topic:"Linfoma e Mieloma Múltiplo + Glomerulopatias 1", wk:28 },
+  { date:"2026-07-28", topic:"Hipófise, Hipotálamo e Paratireoide + Glomerulopatias 2", wk:29 },
+  { date:"2026-07-30", topic:"Leucemias Aguda e Crônica + Infecções Respiratórias 1 Ped.", wk:29 },
+  { date:"2026-08-04", topic:"Síndromes Neurológicas, Cefaleia e Epilepsia + D. Tubulointersticial e Vascular 1", wk:30 },
+  { date:"2026-08-06", topic:"Distúrbios de Hemostasia + Infecções Respiratórias 2 Ped.", wk:30 },
+  { date:"2026-08-11", topic:"AVE + Doenças Tubulointersticial e Vascular 2", wk:31 },
+  { date:"2026-08-13", topic:"Hemotransfusão, Hemofilia e Tromboelastograma + Inf. Resp. 3 e Fibrose Cística", wk:31 },
+  { date:"2026-08-18", topic:"Polineuropatias, Demência e Parkinson + Distúrbios HE e AB, Gasometria Arterial", wk:32 },
+  { date:"2026-08-20", topic:"Outras Doenças Hematológicas + Cirurgia Pediátrica", wk:32 },
+  { date:"2026-08-25", topic:"Proctologia + Insuficiência Renal Aguda e Crônica", wk:33 },
+  { date:"2026-08-27", topic:"Psiquiatria + Cirurgia Vascular", wk:33 },
+  { date:"2026-09-01", topic:"Saúde do Trabalhador + Cirurgia Cabeça e Pescoço", wk:34 },
+  { date:"2026-09-03", topic:"Câncer de Colo e Lesões Precursoras + ITU em Pediatria", wk:34 },
+  { date:"2026-09-08", topic:"Câncer de Endométrio e Vulva + PALS e Anafilaxia", wk:35 },
+  { date:"2026-09-10", topic:"Ética Médica e Declaração de Óbito + Urologia", wk:35 },
+];
+
+// ─── CATCH-UP TOPICS (semanas 1-15, ordenado por prioridade ENAMED) ──────────
+const CATCHUP = [
+  // Cirurgia ⚠️ 13% — top prioridade
+  { t:"Abdome Agudo Obstrutivo + Hérnias (sem. 2-3)", tag:"CIR ⚠️" },
+  { t:"Trauma — Avaliação Inicial + Vias Aéreas + Trauma Torácico (sem. 9-10)", tag:"CIR ⚠️" },
+  { t:"TCE + Trauma Abdominal e Pélvico (sem. 12-13)", tag:"CIR ⚠️" },
+  { t:"Colelitíase e Complicações + Fígado e Vias Biliares (sem. 13)", tag:"CIR ⚠️" },
+  { t:"Pancreatite Aguda e Crônica + Neoplasias Pancreáticas (sem. 7)", tag:"CIR ⚠️" },
+  { t:"Pré-Operatório, Complicações Cirúrgicas + REMIT e Queimaduras (sem. 11)", tag:"CIR ⚠️" },
+  { t:"DRGE, Distúrbios Motores do Esôfago + Cirurgia Bariátrica (sem. 1)", tag:"CIR" },
+  // Pediatria 14%
+  { t:"Neonatologia 1-4: Icterícia, Sepse Neonatal, Cuidados Neonatais (sem. 1-5)", tag:"PED" },
+  { t:"Crescimento, Desenvolvimento e Puberdade + Distúrbios Nutricionais (sem. 10-11)", tag:"PED" },
+  { t:"Distúrbios do Crescimento e Puberais + Aleitamento Materno (sem. 3/8/12)", tag:"PED" },
+  { t:"Infecções Respiratórias e Diarreia Aguda em Pediatria (sem. 5)", tag:"PED" },
+  // GO 10%
+  { t:"Ciclo Menstrual, Anticoncepção + Sangramento Uterino Anormal (sem. 2/5)", tag:"GO" },
+  { t:"Amenorreia, SOP + Endometriose e Infertilidade (sem. 3/7)", tag:"GO" },
+  { t:"Pré-Natal e Aconselhamento Genético + Diagnóstico de Gravidez (sem. 3-4)", tag:"GO" },
+  { t:"Assistência ao Parto, Parto Prematuro + Estudo Motor e Cesariana (sem. 6-7)", tag:"GO" },
+  { t:"Intercorrências Gestacionais 1 e 2 + Climatério, Osteoporose e Fístulas (sem. 8/10)", tag:"GO" },
+  // Preventiva 11%
+  { t:"Estudos Epidemiológicos 1 e 2 + Epidemiologia Clínica 1 e 2 (sem. 8-9/11-12)", tag:"PRV" },
+  { t:"SUS 1 e 2 + APS 1 e 2 (sem. 1/4/5/6)", tag:"PRV" },
+  // CM / Hepatologia / Gastro
+  { t:"Doença Ulcerosa Péptica, HDA + Neoplasias Esofagogástricas (sem. 4)", tag:"CM" },
+  { t:"DII + Disabsorção e Colite Pseudomembranosa (sem. 5-6)", tag:"CM" },
+  { t:"Carcinoma Colorretal + Neoplasias Gástricas (sem. 6)", tag:"CM/CIR" },
+  { t:"Hepatites Virais + Hepatite Fulminante e Transplante Hepático (sem. 8/12)", tag:"CM" },
+  { t:"Cirrose 1 e 2 + Complicações da Cirrose Hepática (sem. 9/11)", tag:"CM" },
+  // REVISÕES de aulas passadas (semanas 14-15 novas datas)
+  { t:"🔁 REVISÃO: ASMA e DPOC + Intercorrências Gestacionais 2 (aula 16/04)", tag:"CM 🔁" },
+  { t:"🔁 REVISÃO: Derrame Pleural + TEP + Nódulo Pulmonar + Câncer de Pulmão (aula 22/04)", tag:"CM 🔁" },
+  { t:"🔁 REVISÃO: Pneumopatias Intersticiais + Pré-Operatório e Complicações Cirúrgicas (aula 23/04)", tag:"CIR/CM 🔁" },
+  // Reforço cirurgia extra
+  { t:"Abdome Agudo Perfurativo + Inflamatório — Revisão com questões (sem. 2-5)", tag:"CIR ⚠️" },
+];
+
+// ─── SCHEDULE GENERATOR ───────────────────────────────────────────────────────
+function buildSchedule() {
+  const cMap = {};
+  CLASSES.forEach(c => { cMap[c.date] = c; });
+
+  const days = [];
+  let cur = TODAY;
+  let ci = 0; // catch-up index
+
+  while (cur <= EXAM) {
+    const dn  = dayName(cur);
+    const tom = addD(cur, 1);
+
+    if (cur === EXAM) {
+      days.push({ date: cur, dn, type: "exam",    topic: "PROVA — ENAMED / ENARE 2026 🏆" });
+    } else if (cMap[tom] && cMap[tom].isSim) {
+      days.push({ date: cur, dn, type: "review",  topic: `Revisão Geral para ${cMap[tom].topic}`, classDate: tom });
+    } else if (cMap[tom] && !cMap[tom].isSim) {
+      days.push({ date: cur, dn, type: "prep",    topic: cMap[tom].topic, wk: cMap[tom].wk, classDate: tom });
+    } else if (cMap[cur]?.isSim) {
+      days.push({ date: cur, dn, type: "sim",     topic: cMap[cur].topic });
+    } else {
+      const cu = CATCHUP[ci % CATCHUP.length];
+      days.push({ date: cur, dn, type: "catchup", topic: cu.t, tag: cu.tag, cuN: ci + 1 });
+      ci++;
+    }
+
+    cur = addD(cur, 1);
+  }
+  return days;
+}
+
+// ─── TYPE CONFIG ──────────────────────────────────────────────────────────────
+const TYPE = {
+  prep:    { label:"📋 PRÉ-AULA",  bg:"#0d2035", border:"#4da6e8", text:"#4da6e8",  badge:"#112840" },
+  catchup: { label:"📚 CONTEÚDO",  bg:"#1a1200", border:"#f4a83a", text:"#f4a83a",  badge:"#2a1e08" },
+  review:  { label:"🔁 REVISÃO",   bg:"#1a0d30", border:"#b06ef0", text:"#b06ef0",  badge:"#220d38" },
+  sim:     { label:"⭐ SIMULADO",  bg:"#1a1800", border:"#ffd700", text:"#ffd700",  badge:"#2a2200" },
+  exam:    { label:"🏆 PROVA",     bg:"#1a0a0a", border:"#ff6b6b", text:"#ff6b6b",  badge:"#2a0d0d" },
+};
+
+export default function Planner() {
+  const [done,   setDone]   = useState({});
+  const [open,   setOpen]   = useState(new Set([1]));
+  const [filter, setFilter] = useState("all");
+  const [sched]  = useState(() => buildSchedule());
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const r = await window.storage.get("planner-v2-done");
+        if (r?.value) setDone(JSON.parse(r.value));
+      } catch {}
+      // auto-open current week
+      const idx = sched.findIndex(d => d.date === TODAY);
+      const wk  = Math.floor(idx / 7) + 1;
+      setOpen(new Set([wk]));
+    })();
+  }, []);
+
+  const toggle = async (date) => {
+    const next = { ...done, [date]: !done[date] };
+    setDone(next);
+    try { await window.storage.set("planner-v2-done", JSON.stringify(next)); } catch {}
+  };
+
+  const toggleWeek = (w) => setOpen(prev => {
+    const n = new Set(prev);
+    n.has(w) ? n.delete(w) : n.add(w);
+    return n;
+  });
+
+  // Group into 20 weeks of 7 days
+  const weeks = Array.from({ length: 20 }, (_, i) => {
+    const days = sched.slice(i * 7, i * 7 + 7);
+    const dCnt = days.filter(d => done[d.date]).length;
+    const hasToday = days.some(d => d.date === TODAY);
+    return { n: i + 1, days, dCnt, hasToday };
+  });
+
+  const studyDays = sched.filter(d => d.type !== "exam");
+  const totalDone = studyDays.filter(d => done[d.date]).length;
+  const pct = Math.round((totalDone / studyDays.length) * 100);
+  const examDays = daysLeft(TODAY);
+
+  const prepDone    = sched.filter(d => d.type==="prep"    && done[d.date]).length;
+  const prepTotal   = sched.filter(d => d.type==="prep"   ).length;
+  const catchupDone = sched.filter(d => d.type==="catchup" && done[d.date]).length;
+  const catchupTot  = sched.filter(d => d.type==="catchup").length;
+
+  const filterDay = (d) => {
+    if (filter === "done")    return done[d.date];
+    if (filter === "pending") return !done[d.date];
+    return true;
+  };
+
+  return (
+    <div style={{background:"#0a0c14",minHeight:"100vh",fontFamily:"'Segoe UI',system-ui,sans-serif",color:"#e2e4f0",paddingBottom:48}}>
+      <style>{`
+        *{box-sizing:border-box;margin:0;padding:0;}
+        ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:#0a0c14}::-webkit-scrollbar-thumb{background:#252838;border-radius:3px}
+        .chk{width:22px;height:22px;border-radius:6px;border:2px solid #252838;background:#0d0f1a;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center;transition:all .15s;font-size:12px}
+        .chk:hover{border-color:#4ecb82}
+        .chk.done{background:#4ecb82;border-color:#4ecb82;color:#0a0c14}
+        .wbtn{width:100%;border:none;background:none;cursor:pointer;text-align:left;display:flex;align-items:center;gap:8px;padding:0}
+        .ftab{border:none;cursor:pointer;border-radius:8px;padding:5px 12px;font-size:11px;font-weight:600;transition:all .15s}
+        .ftab:hover{filter:brightness(1.15)}
+        .dcard{border-radius:10px;padding:12px 14px;border:1px solid #1c1f2e;background:#13151f;transition:border-color .15s;display:flex;gap:12px;align-items:flex-start}
+        .dcard:hover{border-color:#353a52}
+        .dcard.today{border-color:#4da6e8!important;background:#0d1520!important}
+        .dcard.isdone{opacity:.55}
+      `}</style>
+
+      {/* ── HEADER ── */}
+      <div style={{background:"#0d0f1a",borderBottom:"1px solid #1c1f2e",padding:"14px 16px 12px"}}>
+        {/* Title row */}
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8,marginBottom:10}}>
+          <div>
+            <div style={{fontSize:17,fontWeight:700}}>
+              📅 <span style={{color:"#4da6e8"}}>Plano Diário</span> · MedPlus 2026
+            </div>
+            <div style={{fontSize:11,color:"#555",marginTop:1}}>
+              27 Abr → 13 Set · 2h30 por dia · <span style={{color:"#ff6b6b",fontWeight:600}}>{examDays} dias para a prova</span>
+            </div>
+          </div>
+          {/* Progress circle */}
+          <div style={{background:"#1a2a3a",border:"1px solid #4da6e8",borderRadius:10,padding:"6px 14px",textAlign:"center"}}>
+            <div style={{fontSize:22,fontWeight:800,color:"#4da6e8",lineHeight:1}}>{pct}%</div>
+            <div style={{fontSize:9,color:"#555",letterSpacing:"0.5px"}}>PROGRESSO</div>
+          </div>
+        </div>
+
+        {/* Overall progress bar */}
+        <div style={{height:5,background:"#1c1f2e",borderRadius:99,overflow:"hidden",marginBottom:10}}>
+          <div style={{width:`${pct}%`,height:"100%",background:"linear-gradient(90deg,#4da6e8,#4ecb82)",borderRadius:99,transition:"width .5s"}}/>
+        </div>
+
+        {/* Mini stats */}
+        <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}}>
+          {[
+            { label:"Pré-aulas",    done:prepDone,    total:prepTotal,    color:"#4da6e8" },
+            { label:"Conteúdo",     done:catchupDone, total:catchupTot,   color:"#f4a83a" },
+            { label:"Total",        done:totalDone,   total:studyDays.length, color:"#4ecb82" },
+          ].map(s => (
+            <div key={s.label} style={{background:"#13151f",border:"1px solid #1c1f2e",borderRadius:8,padding:"4px 10px",fontSize:11}}>
+              <span style={{color:"#555"}}>{s.label} </span>
+              <span style={{fontWeight:700,color:s.color}}>{s.done}</span>
+              <span style={{color:"#444"}}>/{s.total}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* Filter tabs */}
+        <div style={{display:"flex",gap:6}}>
+          {[["all","Todos"],["pending","Pendentes"],["done","Feitos"]].map(([f,l]) => (
+            <button key={f} className="ftab"
+              style={{background:filter===f?"#1a2a3a":"#13151f", color:filter===f?"#4da6e8":"#666", border:`1px solid ${filter===f?"#4da6e8":"#252838"}`}}
+              onClick={() => setFilter(f)}>{l}</button>
+          ))}
+        </div>
+      </div>
+
+      {/* ── TYPE LEGEND ── */}
+      <div style={{padding:"8px 16px",borderBottom:"1px solid #1c1f2e",display:"flex",gap:10,flexWrap:"wrap"}}>
+        {Object.entries(TYPE).map(([k,v]) => (
+          <div key={k} style={{display:"flex",alignItems:"center",gap:4,fontSize:10,color:v.text}}>
+            <div style={{width:8,height:8,borderRadius:2,background:v.border,opacity:.8}}/>{v.label}
+          </div>
+        ))}
+      </div>
+
+      {/* ── WEEKS ── */}
+      <div style={{padding:"10px 16px"}}>
+        {weeks.map(({ n, days, dCnt, hasToday }) => {
+          const filteredDays = days.filter(filterDay);
+          if (filteredDays.length === 0) return null;
+          const isOpen = open.has(n);
+          const startD = days[0]?.date;
+          const endD   = days[days.length-1]?.date;
+          const allDone = dCnt === days.length;
+
+          return (
+            <div key={n} style={{marginBottom:6}}>
+              {/* Week header */}
+              <button className="wbtn" onClick={() => toggleWeek(n)}>
+                <div style={{
+                  width:"100%",background:hasToday?"#0d1520":"#13151f",
+                  border:`1px solid ${hasToday?"#4da6e8":allDone?"#4ecb8255":"#1c1f2e"}`,
+                  borderRadius:10,padding:"9px 14px",display:"flex",alignItems:"center",gap:8,
+                  transition:"border-color .15s",
+                }}>
+                  {/* Week number */}
+                  <div style={{fontFamily:"monospace",fontSize:10,color:"#444",minWidth:22}}>S{n}</div>
+
+                  {/* Date range */}
+                  <div style={{fontSize:12,fontWeight:600,flex:1,color:hasToday?"#4da6e8":allDone?"#4ecb82":"#888"}}>
+                    {startD && fmt(startD)} – {endD && fmt(endD)}
+                    {hasToday && <span style={{marginLeft:8,fontSize:9,background:"#4da6e8",color:"#0a0c14",borderRadius:4,padding:"1px 5px",fontWeight:700}}>HOJE</span>}
+                    {n===20 && <span style={{marginLeft:6,fontSize:9,background:"#ff6b6b22",color:"#ff6b6b",borderRadius:4,padding:"1px 5px",border:"1px solid #ff6b6b55"}}>SEMANA DA PROVA</span>}
+                  </div>
+
+                  {/* Day dots */}
+                  <div style={{display:"flex",gap:3}}>
+                    {days.map(d => (
+                      <div key={d.date} style={{
+                        width:9,height:9,borderRadius:2,
+                        background: done[d.date] ? "#4ecb82" : TYPE[d.type]?.border || "#252838",
+                        opacity: done[d.date] ? 1 : 0.35,
+                        border: d.date===TODAY ? "1px solid #4da6e8" : "1px solid transparent",
+                      }}/>
+                    ))}
+                  </div>
+
+                  {/* Count */}
+                  <div style={{fontSize:11,fontFamily:"monospace",color:allDone?"#4ecb82":"#555",minWidth:30,textAlign:"right"}}>
+                    {dCnt}/{days.length}
+                  </div>
+                  <div style={{fontSize:12,color:"#444"}}>{isOpen?"▲":"▼"}</div>
+                </div>
+              </button>
+
+              {/* Day cards */}
+              {isOpen && (
+                <div style={{paddingLeft:6,paddingTop:4}}>
+                  {filteredDays.map(day => {
+                    const T    = TYPE[day.type] || TYPE.catchup;
+                    const isDone  = !!done[day.date];
+                    const isToday = day.date === TODAY;
+
+                    return (
+                      <div key={day.date}
+                        className={`dcard${isToday?" today":""}${isDone?" isdone":""}`}
+                        style={{
+                          marginBottom:6,
+                          borderColor: isToday ? "#4da6e8" : T.border+"44",
+                          background:  isDone ? "#0d0f1a" : T.bg,
+                        }}>
+
+                        {/* Checkbox */}
+                        <div className={`chk${isDone?" done":""}`} onClick={() => toggle(day.date)}>
+                          {isDone && "✓"}
+                        </div>
+
+                        <div style={{flex:1,minWidth:0}}>
+                          {/* Top row: date badges */}
+                          <div style={{display:"flex",alignItems:"center",gap:5,flexWrap:"wrap",marginBottom:5}}>
+                            {/* Date */}
+                            <div style={{
+                              fontFamily:"monospace",fontSize:11,fontWeight:700,
+                              color: isToday?"#4da6e8":"#555",
+                              background: isToday?"#0d2035":"#0d0f1a",
+                              border:`1px solid ${isToday?"#4da6e855":"#1c1f2e"}`,
+                              borderRadius:5,padding:"1px 6px",
+                            }}>{fmt(day.date)}</div>
+
+                            {/* Day name */}
+                            <div style={{fontSize:10,color:"#444",background:"#0d0f1a",borderRadius:4,padding:"1px 5px",border:"1px solid #1c1f2e"}}>
+                              {day.dn}
+                            </div>
+
+                            {/* Type badge */}
+                            <div style={{
+                              fontSize:9,fontWeight:700,letterSpacing:"0.5px",
+                              color:T.text, background:T.badge,
+                              border:`1px solid ${T.border}55`,
+                              borderRadius:4,padding:"1px 6px",
+                            }}>{T.label}</div>
+
+                            {/* Hours badge */}
+                            <div style={{fontSize:9,color:"#555",marginLeft:"auto",background:"#0d0f1a",borderRadius:4,padding:"1px 6px",border:"1px solid #1c1f2e"}}>
+                              ⏱ 2h30
+                            </div>
+                          </div>
+
+                          {/* Topic */}
+                          <div style={{fontSize:13,fontWeight:day.type==="exam"||day.type==="sim"?700:500,color:isDone?"#555":T.text,lineHeight:1.4,marginBottom:day.type==="prep"?5:0}}>
+                            {day.topic}
+                          </div>
+
+                          {/* Prep: show class reminder */}
+                          {day.type === "prep" && day.classDate && (
+                            <div style={{marginTop:4,fontSize:10,color:"#4da6e888",background:"#0d2035",borderRadius:5,padding:"3px 7px",display:"inline-block"}}>
+                              📅 Aula: {dayName(day.classDate)} {fmt(day.classDate)}
+                            </div>
+                          )}
+
+                          {/* Catch-up: tag */}
+                          {day.type === "catchup" && day.tag && (
+                            <div style={{marginTop:4,fontSize:9,color:"#f4a83a",opacity:.7}}>
+                              #{day.cuN} · {day.tag}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* ── FOOTER ── */}
+      <div style={{padding:"12px 16px",borderTop:"1px solid #1c1f2e",fontSize:10,color:"#444",display:"flex",justifyContent:"space-between",flexWrap:"wrap",gap:4}}>
+        <span>MedPlus + ENAMED Estratégia MED · 2h30/dia</span>
+        <span style={{color:"#ff6b6b"}}>Prova: 13/Set/2026 · {examDays} dias</span>
+      </div>
+    </div>
+  );
+}
